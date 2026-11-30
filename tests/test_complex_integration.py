@@ -4,21 +4,61 @@ from src.manager import Manager
 from src.models import Apartment, ApartmentSettlement, Bill, Parameters, TenantSettlement
 
 
+def test_apartment_costs_with_optional_parameters():
+    manager = Manager(Parameters())
+    manager.bills.append(Bill(
+        apartment='apart-polanka',
+        date_due='2025-03-15',
+        settlement_year=2025,
+        settlement_month=2,
+        amount_pln=1250.0,
+        type='rent'
+    ))
+
+    manager.bills.append(Bill(
+        apartment='apart-polanka',
+        date_due='2024-03-15',
+        settlement_year=2024,
+        settlement_month=2,
+        amount_pln=1150.0,
+        type='rent'
+    ))
+
+    manager.bills.append(Bill(
+        apartment='apart-polanka',
+        date_due='2024-02-02',
+        settlement_year=2024,
+        settlement_month=1,
+        amount_pln=222.0,
+        type='electricity'
+    ))
+
+    costs = manager.get_apartment_costs('apartment-1', 2024, 1)
+    assert costs is None
+
+    costs = manager.get_apartment_costs('apart-polanka', 2024, 3)
+    assert costs == 0.0
+
+    costs = manager.get_apartment_costs('apart-polanka', 2024, 1)
+    assert costs == 222.0
+
+    costs = manager.get_apartment_costs('apart-polanka', 2025, 1)
+    assert costs == 910.0
+
+    costs = manager.get_apartment_costs('apart-polanka', 2024)
+    assert costs == 1372.0
+
+    costs = manager.get_apartment_costs('apart-polanka')
+    assert costs == 3532.0
+
+
 def test_get_apartment_costs():
     manager = Manager(Parameters())
 
-    # Mieszkanie ma rachunki w podanym miesiącu
     assert manager.get_apartment_costs("apart-polanka", 2025, 1) == 910.0
-
-    # Rok się zgadza, ale brak rachunków w danym miesiącu
     assert manager.get_apartment_costs("apart-polanka", 2025, 2) == 0.0
-
-    # Brak rachunków w innym roku
     assert manager.get_apartment_costs("apart-polanka", 2024, 1) == 0.0
-
-    # Nieistniejące mieszkanie
-    with pytest.raises(ValueError):
-        manager.get_apartment_costs("non-existent-apartment", 2025, 1)
+    assert manager.get_apartment_costs("non-existent-apartment", 2025, 1) is None
 
 
 def test_get_apartment_costs_flexible_and_invalid_month():
@@ -44,15 +84,11 @@ def test_get_apartment_costs_flexible_and_invalid_month():
         )
     )
 
-    # Suma dla całego roku (bez podania miesiąca)
     assert manager.get_apartment_costs("apart-polanka", 2025) == 1110.0
     assert manager.get_apartment_costs("apart-polanka", 2024) == 300.0
     assert manager.get_apartment_costs("apart-polanka", 2023) == 0.0
-
-    # Suma z całej historii (bez podania roku i miesiąca)
     assert manager.get_apartment_costs("apart-polanka") == 1410.0
 
-    # Nieprawidłowy miesiąc
     with pytest.raises(ValueError):
         manager.get_apartment_costs("apart-polanka", 2025, 13)
 
@@ -66,7 +102,6 @@ def test_get_apartment_costs_flexible_and_invalid_month():
 def test_create_apartment_settlement():
     manager = Manager(Parameters())
 
-    # Rozliczenie dla miesiąca z rachunkami
     settlement_jan = manager.create_apartment_settlement("apart-polanka", 2025, 1)
     assert isinstance(settlement_jan, ApartmentSettlement)
     assert settlement_jan.apartment == "apart-polanka"
@@ -76,7 +111,6 @@ def test_create_apartment_settlement():
     assert settlement_jan.total_rent_pln == 4200.0
     assert settlement_jan.total_due_pln == 5110.0
 
-    # Rozliczenie dla miesiąca bez rachunków
     settlement_feb = manager.create_apartment_settlement("apart-polanka", 2025, 2)
     assert isinstance(settlement_feb, ApartmentSettlement)
     assert settlement_feb.apartment == "apart-polanka"
@@ -86,7 +120,6 @@ def test_create_apartment_settlement():
     assert settlement_feb.total_rent_pln == 4200.0
     assert settlement_feb.total_due_pln == 4200.0
 
-    # Nieistniejące mieszkanie i błędny miesiąc
     with pytest.raises(ValueError):
         manager.create_apartment_settlement("unknown-apart", 2025, 1)
 
@@ -98,7 +131,7 @@ def test_create_tenant_settlements():
     manager = Manager(Parameters())
     apartment_settlement = manager.create_apartment_settlement("apart-polanka", 2025, 1)
 
-    # Przypadek 1: Mieszkanie ma 3 najemców (2 lub więcej)
+    # 2 lub więcej najemców
     settlements_multi = manager.create_tenant_settlements(apartment_settlement)
     assert len(settlements_multi) == 3
     assert all(isinstance(s, TenantSettlement) for s in settlements_multi)
@@ -121,7 +154,7 @@ def test_create_tenant_settlements():
     assert by_tenant["tenant-3"].total_due_pln == pytest.approx(1300.0 + expected_share)
     assert by_tenant["tenant-3"].balance_pln == pytest.approx(-(1300.0 + expected_share))
 
-    # Przypadek 2: Mieszkanie ma tylko 1 najemcę
+    # 1 najemca
     manager_single = Manager(Parameters())
     manager_single.tenants = {"tenant-1": manager_single.tenants["tenant-1"]}
     settlement_single_apt = manager_single.create_apartment_settlement(
@@ -136,7 +169,7 @@ def test_create_tenant_settlements():
     assert settlements_single[0].total_due_pln == 2410.0
     assert settlements_single[0].balance_pln == -2410.0
 
-    # Przypadek 3: Mieszkanie nie ma żadnych najemców
+    # Brak najemców
     manager.apartments["apart-empty"] = Apartment(
         key="apart-empty",
         name="Empty Apartment",

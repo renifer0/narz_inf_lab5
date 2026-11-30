@@ -39,9 +39,9 @@ class Manager:
         apartment_key: str,
         year: int | None = None,
         month: int | None = None,
-    ) -> float:
+    ) -> float | None:
         if apartment_key not in self.apartments:
-            raise ValueError(f"Apartment '{apartment_key}' does not exist")
+            return None
 
         if month is not None and not (1 <= month <= 12):
             raise ValueError(f"Invalid month: {month}. Must be between 1 and 12")
@@ -70,7 +70,7 @@ class Manager:
         if not (1 <= month <= 12):
             raise ValueError(f"Invalid month: {month}. Must be between 1 and 12")
 
-        total_bills_pln = self.get_apartment_costs(apartment_key, year, month)
+        total_bills_pln = self.get_apartment_costs(apartment_key, year, month) or 0.0
         total_rent_pln = float(
             sum(
                 tenant.rent_pln
